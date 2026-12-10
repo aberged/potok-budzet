@@ -3,7 +3,7 @@
 // keeps its cursor.
 
 import type { PotokCollectionValue, PotokConfigReply, PotokData, PotokRole } from '../potok';
-import { emptySettings, TX, type Settings, type TemplateId } from '../model/config';
+import { emptySettings, liveParties, TX, type Settings, type TemplateId } from '../model/config';
 import type { BadRow, Mapping, StatementRow } from '../model/csv';
 import { today } from '../model/format';
 import type { TrendPoint } from '../model/summary';
@@ -179,3 +179,6 @@ export const txCaps = () => state.reply?.caps[TX] ?? null;
 export const canWrite = () => txCaps()?.write === true;
 /** Reads every transaction, so Potok's sums are for them too. */
 export const readsAll = () => txCaps()?.read === 'all';
+/** The tab of the parties: for those who pay or owe, or for an editor setting them up. */
+export const showsParties = () =>
+  liveParties(state.settings).length > 0 || (state.settings.features.parties && isEditor());

@@ -32,6 +32,7 @@ Pravila šablona važe i ovde (vidi `../potok-vite/AGENTS.md`): bez top-level `a
 - **Unos nosi `month` i `year`.** Potok nema opseg datuma u `match`, pa se period čita po njima. Promena oblika unosa mora da ih zadrži, kao i polja koja Potok sabira (`inc`, `exp`, `flow`, `tin`).
 - **Ko nije urednik ne može da obriše svoj unos.** Zato postoji `void`: unos ostaje, bez polja koja se sabiraju.
 - **Zbirovi preko Potoka važe samo za one koji čitaju celu kolekciju.** Za ostale `listValues` vraća samo njihove vrednosti, a `match` se ne primenjuje. `aggregateValues` vraća najviše 50 grupa, pa zbirove perioda računaj iz učitanih unosa, a od Potoka traži samo stanja računa i mesece.
+- **Ekran stoji i u adresi.** `go()` menja ekran i upisuje `?page=` (`src/model/route.ts`, `src/store/route.ts`); ono što dođe sa strane (link, Back, Forward) zove `prepareScreen`, nikad `go`, da se ne piše u krug. Prelaz na tab pravi novi unos u istoriji, a „nazad“ u zaglavlju menja ekran u mestu. Ako stranica ne poznaje `linkPage` (starija kopija Potoka), aplikacija radi bez adrese i ništa se ne kvari.
 - **Kategorija nije boja.** Ima ih više nego boja koje se razlikuju, pa je plan lista merila u jednoj boji, a prekoračenje je boja greške sa ikonicom i rečima. Dve boje serija (prihodi, troškovi) su proverene za daltonizam; kad ih menjaš, proveri ponovo (skill `dataviz`).
 - **Reči šablona su podaci.** `templateSettings` upisuje nazive na jeziku urednika; posle toga ih aplikacija ne prevodi.
 

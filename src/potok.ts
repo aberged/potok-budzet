@@ -1329,6 +1329,26 @@ export type PotokSdk = {
   /** The group in the page's address and the entry of the history. Nothing checks it: `aroundId` does. */
   getLinkedGroup(): Promise<{ ok: true; group_id: number | null; entry: number | null } | PotokError>;
   /**
+   * Puts the screen the app shows in the page's address as `?page=<path>`, so
+   * that the address opens the app there and a copied link names it; the app
+   * finds it again with `getLinkedPage`. Without `push` the address changes in
+   * place, as a site's pages do. With `push` it is a new entry of the browser's
+   * history: Back brings the screen before, and the app hears of it through
+   * `onLinkedPageChange` instead of the page leaving. null takes it out of the
+   * address. `entry` is the number of the history entry the app is on. A frame
+   * in a sheet over a map answers `unavailable`.
+   */
+  linkPage(page: string | null, options?: { push?: boolean }): Promise<{ ok: true; entry: number | null } | PotokError>;
+  /** The page in the page's address and the entry of the history; both null outside the group's page. */
+  getLinkedPage(): Promise<{ ok: true; page: string | null; entry: number | null } | PotokError>;
+  /**
+   * Back or Forward brought the page to another entry the app pushed
+   * (`linkPage` with `push`), or to the address it opened with: show that
+   * screen, the first one for null. Returns a function that removes the
+   * listener.
+   */
+  onLinkedPageChange(listener: (change: { page: string | null; entry: number | null }) => void): () => void;
+  /**
    * Back or Forward brought the page to another entry the app pushed, or to
    * the address it opened with: show that group, the start for null, and find
    * where that entry had scrolled by its number. Returns a function that

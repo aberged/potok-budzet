@@ -10,6 +10,7 @@ import { dayDate, money, monthName } from '../model/format';
 import { amountInput, parseAmount } from '../model/money';
 import { dayFor, keyOf, shiftKey } from '../model/period';
 import { confirmedTimes, confirmTx, eventKey, nextTime, type Due } from '../model/recurring';
+import { pathOf } from '../model/route';
 import { templateFacts, templateSettings } from '../model/templates';
 import { emptyTx, toTxData, txProblems, type Tx, type TxKind } from '../model/tx';
 import { toCyrillic, type Translate } from '../i18n';
@@ -62,7 +63,11 @@ export function confirm(text: string, action: () => void, options: { danger?: bo
 
 // --- Moving around ---
 
-export function go(screen: Screen) {
+/**
+ * Shows a screen: the menu closes, and the drafts of a settings or a plan left
+ * behind go with it. The page's address is not touched.
+ */
+export function applyScreen(screen: Screen) {
   update((s) => {
     s.screen = screen;
     s.menu = null;
@@ -73,6 +78,48 @@ export function go(screen: Screen) {
     if (screen.kind !== 'plan') s.planDraft = null;
   });
   window.scrollTo?.(0, 0);
+}
+
+/**
+ * Puts the screen in the page's address: a new entry of the history, so that
+ * Back comes back to it, or in place for the first one. A page older than this
+ * build keeps no address, and nothing else changes.
+ */
+export function writePage(screen: Screen, push = true) {
+  if (typeof window.potok.linkPage !== 'function') return;
+  void window.potok.linkPage(pathOf(screen), { push }).catch(() => {});
+}
+
+/** Shows a screen and puts it in the page's address. */
+export function go(screen: Screen) {
+  applyScreen(screen);
+  writePage(screen);
+}
+
+/**
+ * Shows the screen a page names, with the drafts it needs: what a link opens,
+ * and what Back and Forward bring. It never writes the address back. A dialog
+ * over the screen closes with it, as the address no longer names that screen.
+ */
+export function prepareScreen(screen: Screen) {
+  update((s) => {
+    s.draft = null;
+    s.dialog = null;
+  });
+  applyScreen(screen);
+  if (screen.kind === 'plan') startPlanDraft();
+  else if (screen.kind === 'settings' && !state.settingsDraft) {
+    update((s) => {
+      s.settingsDraft = structuredClone(s.settings);
+      s.settingsTried = false;
+    });
+  }
+}
+
+/** The top bar's Back: the overview in place of this screen, so the address's Back goes further. */
+export function backToOverview() {
+  applyScreen({ kind: 'overview' });
+  writePage({ kind: 'overview' }, false);
 }
 
 /** The period before or after; the list and the sums follow. */
@@ -359,6 +406,7 @@ export function openSettings(tab: SettingsTab = 'general') {
 
 export function settingsTab(tab: SettingsTab) {
   update((s) => (s.screen = { kind: 'settings', tab }));
+  writePage({ kind: 'settings', tab });
 }
 
 export function editSettings(change: (settings: Settings) => void) {
@@ -403,7 +451,7 @@ export function saveSettings() {
       s.settingsTried = false;
       if (kindChanged) s.periodKey = keyOf(s.settings.period.kind, s.today);
     });
-    go({ kind: 'overview' });
+    backToOverview();
     if (kindChanged) void loadPeriod();
     void loadTotals();
     toast(t('settingsSaved'));
@@ -411,7 +459,7 @@ export function saveSettings() {
 }
 
 export function cancelSettings() {
-  go({ kind: 'overview' });
+  backToOverview();
 }
 
 // --- Plans ---

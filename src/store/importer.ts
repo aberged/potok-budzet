@@ -11,7 +11,7 @@ import { monthOf } from '../model/period';
 import { emptyTx, toTxData } from '../model/tx';
 import type { Translate } from '../i18n';
 import { asTx, loadTotals, putTx } from './data';
-import { errorText, go, pause } from './actions';
+import { applyScreen, errorText, go, pause, writePage } from './actions';
 import { readsAll, state, toast, update, type ImportItem, type ImportState } from './state';
 
 let t: Translate;
@@ -48,7 +48,9 @@ export function openImport() {
 
 export function closeImport() {
   update((s) => (s.importer = null));
-  go({ kind: 'list' });
+  // The import is done with: the list takes its place, so Back does not come to a screen without it.
+  applyScreen({ kind: 'list' });
+  writePage({ kind: 'list' }, false);
 }
 
 function change(edit: (importer: ImportState) => void) {

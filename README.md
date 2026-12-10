@@ -54,6 +54,12 @@ Iznosi su celi brojevi u parama (centima), da se zbirovi nigde ne zaokružuju dr
 
 Kada urednik prvi put otvori aplikaciju, bira šablon i čuva config (sa pravilima, `revision: 0`). Dok toga nema, ostali članovi vide da se budžet još priprema.
 
+## Adresa ekrana
+
+Ekran na kom je korisnik stoji i u adresi grupe, kao `?page=`: `/list`, `/plan`, `/parties`, `/settings/<kartica>` (bez kartice je „Opšte“), `/import`, a pregled bez njega. Prelaz na tab pravi novi unos u istoriji, pa browser, Androidovo „back“ dugme i iOS-ov gest vraćaju na prethodni ekran; „nazad“ u zaglavlju menja ekran u mestu, da ne pravi novi unos. Kopiran link otvara isti ekran, a period i filteri liste se ne pišu u adresu.
+
+Adresu vodi Potokova stranica (`linkPage`, `?page=`, isto kao kod sajta u okviru), jer aplikacija radi u peščaniku bez `allow-same-origin` i ne vidi adresu strane. Na stranici starijoj od ovog builda ekran ostaje samo u memoriji, a aplikacija radi kao i pre.
+
 ## Kalendar
 
 Ponavljanje sa uključenim „U kalendar grupe“ drži svoj sledeći nepotvrđeni put u kalendaru grupe: događaj `rec.<id>` u 9 časova, sa podsetnikom dan ranije. Kad se taj put potvrdi, događaj se pomera na sledeći, a kad se ponavljanje isključi, arhivira ili obriše, događaj se otkazuje. Dan 31 u kraćem mesecu pada na poslednji dan meseca.
@@ -94,9 +100,9 @@ Stranica Potoka upisuje jezik u `<html lang>` okvira: `sr`, `sr-Cyrl` ili `en`. 
 |---|---|
 | [index.html](index.html) | koren aplikacije i opis za karticu linka, koji mora da bude u `<body>` |
 | [src/main.ts](src/main.ts) | ulaz |
-| [src/model/](src/model/) | čiste funkcije: podešavanja i pravila (`config.ts`), šabloni, unos (`tx.ts`), periodi, iznosi, zbirovi (`summary.ts`), ponavljanja, CSV, formati |
+| [src/model/](src/model/) | čiste funkcije: podešavanja i pravila (`config.ts`), šabloni, unos (`tx.ts`), periodi, iznosi, zbirovi (`summary.ts`), ponavljanja, CSV, formati, ekran u adresi (`route.ts`) |
 | [src/model/*.test.ts](src/model/), [src/i18n.test.ts](src/i18n.test.ts) | vitest testovi |
-| [src/store/](src/store/) | stanje, čitanje, zbirovi i žive izmene (`data.ts`), upisi i kalendar (`actions.ts`), uvoz izvoda (`importer.ts`) |
+| [src/store/](src/store/) | stanje, čitanje, zbirovi i žive izmene (`data.ts`), upisi i kalendar (`actions.ts`), ekran iz adrese (`route.ts`), uvoz izvoda (`importer.ts`) |
 | [src/views/](src/views/) | lit-html prikaz: pregled, unosi, obrazac unosa, plan, strane, postavljanje, podešavanja, uvoz |
 | [src/views/charts.ts](src/views/charts.ts) | pločice, merila plana i stubci meseci, sa tabelom istih brojeva |
 | [src/views/icons.ts](src/views/icons.ts) | Heroicons, piše ga [scripts/icons.py](scripts/icons.py) iz `../potok-ide/deps/heroicons` |

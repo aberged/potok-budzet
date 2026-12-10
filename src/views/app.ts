@@ -4,13 +4,12 @@
 // Potok's own look: the page's theme, its icons, its pill buttons and cards.
 
 import { html, nothing } from 'lit-html';
-import { liveParties } from '../model/config';
 import { monthName, shortDate } from '../model/format';
 import { keyOf } from '../model/period';
-import { exportCsv, go, newTx, openPlan, openSettings, setNotify, shiftPeriod, thisPeriod } from '../store/actions';
+import { backToOverview, exportCsv, go, newTx, openPlan, openSettings, setNotify, shiftPeriod, thisPeriod } from '../store/actions';
 import { boot } from '../store/data';
 import { openImport } from '../store/importer';
-import { canWrite, isEditor, readsAll, state, txCaps, update, type Screen } from '../store/state';
+import { canWrite, isEditor, readsAll, showsParties, state, txCaps, update, type Screen } from '../store/state';
 import { button, confirmDialog, iconButton, label, menu, menuItem, notice, segments, toggle, ui } from './common';
 import { icon } from './icons';
 import { importView } from './import';
@@ -70,7 +69,7 @@ function topBar() {
   return html`<header class="pb-topbar" id="topbar">
     <div class="pb-topbar-row">
       ${inSettings
-        ? iconButton('back', t('back'), () => go({ kind: 'overview' }), { id: 'back', className: 'pb-back' })
+        ? iconButton('back', t('back'), backToOverview, { id: 'back', className: 'pb-back' })
         : html`<span class="pb-tile" aria-hidden="true">${icon('wallet', 'size-6')}</span>`}
       <div class="pb-topbar-title">
         <span class="pb-topbar-name" id="budget-name">${title}</span>
@@ -107,7 +106,7 @@ function tabs() {
     { value: 'list', label: t('tabList'), icon: 'list' },
     { value: 'plan', label: t('tabPlan'), icon: 'plan' },
   ];
-  if (liveParties(state.settings).length > 0 || (state.settings.features.parties && isEditor())) {
+  if (showsParties()) {
     options.push({ value: 'parties', label: label('parties'), icon: 'people' });
   }
 

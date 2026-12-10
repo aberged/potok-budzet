@@ -85,7 +85,9 @@ import type {
 // reads them, by name or by id, and so are the groups under one of those (a
 // site's articles under their section's name). A draft with `publishAt`
 // opens when it is due, the next time the mock reads it. `linkGroup` with `push` adds an
-// entry to this page's history, and Back tells `onLinkedGroupChange`.
+// entry to this page's history, and Back tells `onLinkedGroupChange`; `linkPage`
+// does the same for the screen the app shows, in `?page=`, with
+// `onLinkedPageChange`.
 //
 // The polls `listPolls` returns are in `potok-dev:polls`, as `PotokPoll[]`, in
 // what the viewer sees of them. Potok's own form and voting are not here:
@@ -135,6 +137,7 @@ const EVENT_KEY = /^[A-Za-z0-9._:-]{1,64}$/;
 const REMINDER_MINUTES = [0, 5, 15, 30, 60, 120, 1440, 2880, 10080];
 const POLL_PAGE_SIZE = 30;
 const LINK_PARAM = 'at';
+const PAGE_PARAM = 'page';
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
 const DEFAULT_SUBGROUP_LIMIT = 20;
@@ -286,6 +289,7 @@ function finishDevTask(id: number) {
 const subgroupListeners = new Set<() => void>();
 const sheetListeners = new Set<(id: number) => void>();
 const linkListeners = new Set<(change: { group_id: number | null; entry: number | null }) => void>();
+const pageListeners = new Set<(change: { page: string | null; entry: number | null }) => void>();
 
 // An event the app keeps, as Potok's calendar would hold it.
 type DevEvent = {
@@ -680,6 +684,8 @@ function linkedEntry(): number | null {
 window.addEventListener('popstate', () => {
   const change = { group_id: Number(new URLSearchParams(location.search).get(LINK_PARAM)) || null, entry: linkedEntry() };
   setTimeout(() => linkListeners.forEach((listener) => listener(change)));
+  const page = { page: new URLSearchParams(location.search).get(PAGE_PARAM) ?? null, entry: linkedEntry() };
+  setTimeout(() => pageListeners.forEach((listener) => listener(page)));
 });
 
 function loadSubgroups(): Record<string, PotokSubgroup[]> {
@@ -2682,6 +2688,25 @@ function createServer(el: HTMLElement) {
       return { ok: true, group_id: Number(new URLSearchParams(location.search).get(LINK_PARAM)) || null, entry: linkedEntry() };
     },
 
+    linkPage(page: string | null, push: boolean): { ok: true; entry: number | null } | PotokError {
+      const url = new URL(location.href);
+      if (page === null) url.searchParams.delete(PAGE_PARAM);
+      else url.searchParams.set(PAGE_PARAM, page);
+
+      if (push && url.href !== location.href) {
+        const entry = Date.now();
+        history.pushState({ ...(history.state ?? {}), potokEntry: entry }, '', url);
+        return { ok: true, entry };
+      }
+
+      history.replaceState(history.state, '', url);
+      return { ok: true, entry: linkedEntry() };
+    },
+
+    getLinkedPage(): { ok: true; page: string | null; entry: number | null } {
+      return { ok: true, page: new URLSearchParams(location.search).get(PAGE_PARAM), entry: linkedEntry() };
+    },
+
     personal(method: 'list' | 'get' | 'set' | 'delete', key?: unknown, value?: unknown) {
       splitOldPersonal();
       const mine = `${PERSONAL_PREFIX}${devViewer}:${ownDescriptionId ?? ''}:`;
@@ -3886,6 +3911,20 @@ function createSdk(server: DevServer): PotokSdk {
       if (typeof listener !== 'function') return () => {};
       linkListeners.add(listener);
       return () => linkListeners.delete(listener);
+    },
+
+    async linkPage(page, options = {}) {
+      return server.linkPage(typeof page === 'string' ? page : null, options.push === true);
+    },
+
+    async getLinkedPage() {
+      return server.getLinkedPage();
+    },
+
+    onLinkedPageChange(listener) {
+      if (typeof listener !== 'function') return () => {};
+      pageListeners.add(listener);
+      return () => pageListeners.delete(listener);
     },
 
     async getSubgroup(id, options = {}) {

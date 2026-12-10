@@ -2,6 +2,7 @@ import { render } from 'lit-html';
 import { setActionsTranslator } from './store/actions';
 import { boot } from './store/data';
 import { setImporterTranslator } from './store/importer';
+import { trackPage } from './store/route';
 import { onChange } from './store/state';
 import { appView } from './views/app';
 import { setUi, ui } from './views/common';
@@ -23,4 +24,8 @@ setActionsTranslator(ui.t);
 setImporterTranslator(ui.t);
 onChange(() => render(appView(), root));
 render(appView(), root);
-void boot(ui.t);
+// The screen the page's address names, and every one Back brings, once the
+// budget is read: what a viewer may open tells which screens they may be on.
+void boot(ui.t)
+  .catch(() => {})
+  .then(() => trackPage());
