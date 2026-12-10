@@ -1307,6 +1307,10 @@ body {
 
 .pb-segments {
   display: flex;
+  /* A form in a dialog is a flex column, and a row with `overflow-x` has no
+     automatic minimum height, so it would shrink and cut its tabs whenever the
+     sheet is shorter than the form. */
+  flex: none;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--pb-line);
