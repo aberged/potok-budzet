@@ -1,6 +1,6 @@
 # potok budžet
 
-Budžet grupe: Potok aplikacija za prihode i troškove po kategorijama, plan po periodu, račune i prenose, ciljeve štednje, stavke koje se ponavljaju i CSV izvod iz banke. Pravljena je prvo za kućni budžet, a podešavanjima se prilagođava i udruženju, projektu, zgradi ili maloj firmi. Napravljena je po šablonu [potok-vite](https://github.com/aberged/potok-vite/tree/align-alt-descriptions): Vite, TypeScript, Tailwind, daisyUI sa prefiksom `d-` i lit-html.
+Budžet grupe: Potok aplikacija za prihode i troškove po kategorijama, plan po periodu, račune i prenose, ciljeve štednje, stavke koje se ponavljaju i CSV izvod iz banke. Pravljena je prvo za kućni budžet, a podešavanjima se prilagođava i udruženju, projektu, zgradi ili maloj firmi. Napravljena je po šablonu [potok-vite](https://github.com/aberged/potok-vite): Vite, TypeScript, Tailwind, daisyUI sa prefiksom `d-` i lit-html.
 
 Aplikacija vodi:
 
