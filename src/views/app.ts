@@ -5,12 +5,24 @@
 
 import { html, nothing } from 'lit-html';
 import { monthName, shortDate } from '../model/format';
-import { keyOf } from '../model/period';
-import { backToOverview, exportCsv, go, newTx, openPlan, openSettings, setNotify, shiftPeriod, thisPeriod } from '../store/actions';
+import { bounds } from '../model/period';
+import {
+  backToOverview,
+  choosePeriodKind,
+  exportCsv,
+  go,
+  newTx,
+  openPlan,
+  openSettings,
+  setNotify,
+  setRangeDate,
+  shiftPeriod,
+  thisPeriod,
+} from '../store/actions';
 import { boot } from '../store/data';
 import { openImport } from '../store/importer';
 import { canWrite, isEditor, readsAll, showsParties, state, txCaps, update, type Screen } from '../store/state';
-import { button, confirmDialog, iconButton, label, menu, menuItem, notice, segments, toggle, ui } from './common';
+import { button, confirmDialog, field, iconButton, label, menu, menuItem, notice, segments, toggle, ui, type Option } from './common';
 import { icon } from './icons';
 import { importView } from './import';
 import { listView } from './list';
@@ -21,13 +33,14 @@ import { settingsView } from './settings';
 import { setupView } from './setup';
 import { txDialog } from './tx-form';
 
-/** The period on screen in words: "decembar 2026.", "2026.", or the project's dates. */
+/** The period on screen in words: "decembar 2026.", "2026.", a range's days, or the project's dates. */
 export function periodLabel(): string {
-  const { settings, periodKey } = state;
+  const { period } = state;
   const lang = ui.t.lang;
-  if (settings.period.kind === 'month') return monthName(periodKey, lang);
-  if (settings.period.kind === 'year') return periodKey;
-  const { start, end } = settings.period;
+  if (period.kind === 'month') return monthName(period.month, lang);
+  if (period.kind === 'year') return period.year;
+  if (period.kind === 'range') return `${shortDate(period.start, lang)} – ${shortDate(period.end, lang)}`;
+  const { start, end } = period;
   if (start && end) return `${shortDate(start, lang)} – ${shortDate(end, lang)}`;
   if (start) return ui.t('projectFrom', { day: shortDate(start, lang) });
   return ui.t('wholeProject');
@@ -86,15 +99,40 @@ function topBar() {
 
 function periodBar() {
   const t = ui.t;
-  const { settings } = state;
-  const project = settings.period.kind === 'project';
-  const current = keyOf(settings.period.kind, state.today) === state.periodKey;
+  const { period, today } = state;
+  // A project shows as the range it is: its days are the project's own until one is changed.
+  const active = period.kind === 'project' ? 'range' : period.kind;
+  const kinds: Option<'month' | 'year' | 'range'>[] = [
+    { value: 'month', label: t('period_month') },
+    { value: 'year', label: t('period_year') },
+    { value: 'range', label: t('period_range') },
+  ];
+  const current = period.kind === 'month' ? period.month === today.slice(0, 7) : period.kind === 'year' ? period.year === today.slice(0, 4) : true;
+  const span = bounds(period);
 
   return html`<div class="pb-period" id="period">
-    ${project ? nothing : iconButton('left', t('previousPeriod'), () => shiftPeriod(-1), { id: 'period-prev' })}
-    <span class="pb-period-label" id="period-label" aria-live="polite">${periodLabel()}</span>
-    ${project ? nothing : iconButton('right', t('nextPeriod'), () => shiftPeriod(1), { id: 'period-next' })}
-    ${!project && !current ? button(t('thisPeriod'), thisPeriod, { kind: 'soft', small: true, id: 'period-now' }) : nothing}
+    <div class="pb-period-kinds">${segments(active, kinds, choosePeriodKind, 'period-kind', t('periodKind'))}</div>
+    <div class="pb-period-nav">
+      ${active === 'range'
+        ? html`<div class="pb-period-dates">
+            ${field(span.first ?? '', (value) => setRangeDate('from', value), {
+              id: 'period-from',
+              label: t('rangeFrom'),
+              type: 'date',
+              className: 'pb-period-date',
+            })}
+            ${field(span.last ?? '', (value) => setRangeDate('to', value), {
+              id: 'period-to',
+              label: t('rangeTo'),
+              type: 'date',
+              className: 'pb-period-date',
+            })}
+          </div>`
+        : html`${iconButton('left', t('previousPeriod'), () => shiftPeriod(-1), { id: 'period-prev' })}
+            <span class="pb-period-label" id="period-label" aria-live="polite">${periodLabel()}</span>
+            ${iconButton('right', t('nextPeriod'), () => shiftPeriod(1), { id: 'period-next' })}
+            ${!current ? button(t('thisPeriod'), thisPeriod, { kind: 'soft', small: true, id: 'period-now' }) : nothing}`}
+    </div>
   </div>`;
 }
 

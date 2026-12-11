@@ -97,7 +97,7 @@ describe('balances and goals', () => {
 describe('parties', () => {
   it('owe a monthly amount each month and a yearly one only in a year', () => {
     const settings = base();
-    const rows = partyRows(settings, summarize(TXS, settings), 1);
+    const rows = partyRows(settings, summarize(TXS, settings), 1, 'month');
     expect(rows.map((r) => [r.party.id, r.expected, r.paid, r.owes])).toEqual([
       ['flat1', 250_000, 250_000, 0],
       ['flat2', 250_000, 0, 250_000],
@@ -105,7 +105,11 @@ describe('parties', () => {
     ]);
 
     const year = { ...settings, period: { kind: 'year' as const, start: null, end: null } };
-    expect(partyRows(year, summarize([], year), 12).map((r) => r.expected)).toEqual([3_000_000, 3_000_000, 300_000]);
+    expect(partyRows(year, summarize([], year), 12, 'year').map((r) => r.expected)).toEqual([3_000_000, 3_000_000, 300_000]);
+
+    // A range of one month asks what a month asks: a yearly amount waits for its year.
+    expect(partyRows(settings, summarize([], settings), 1, 'range').map((r) => r.expected)).toEqual([250_000, 250_000, 0]);
+    expect(partyRows(settings, summarize([], settings), 3, 'range').map((r) => r.expected)).toEqual([750_000, 750_000, 300_000]);
   });
 });
 

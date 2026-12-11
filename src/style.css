@@ -1272,11 +1272,67 @@ body {
 
 .pb-period {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 4px 8px;
   max-width: 752px;
   margin: 0 auto;
   padding: 0 12px 8px;
+}
+
+.pb-period-kinds,
+.pb-period-nav {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pb-period-kinds .pb-segments {
+  flex: 1 1 auto;
+}
+
+.pb-period-dates {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The two days of a range: the word and the field on one line, so the row
+   lines up with the kinds beside it. */
+.pb-period-date {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.pb-period-date .pb-label {
+  flex: none;
+  font-size: 12px;
+}
+
+.pb-period-date .pb-field {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+@media (min-width: 640px) {
+  .pb-period-kinds {
+    flex: 0 1 auto;
+  }
+
+  .pb-period-nav {
+    flex: 1 1 auto;
+  }
 }
 
 .pb-period-label {

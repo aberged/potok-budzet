@@ -53,7 +53,7 @@ function generalTab(s: Settings) {
           label: t('currency'),
         })}
         <div class="pb-labelled">
-          <span class="pb-label">${t('periodKind')}</span>
+          <span class="pb-label">${t('periodDefault')}</span>
           ${segments(
             s.period.kind,
             PERIOD_KINDS.map((kind) => ({ value: kind, label: t(`period_${kind}`) })),
@@ -61,6 +61,7 @@ function generalTab(s: Settings) {
             'settings-period',
             t('periodKind'),
           )}
+          <span class="pb-hint">${t('periodDefaultHint')}</span>
           <span class="pb-hint">${t(`periodHint_${s.period.kind}`)}</span>
         </div>
         ${s.period.kind === 'project'

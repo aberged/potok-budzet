@@ -65,6 +65,13 @@ describe('config', () => {
     expect(toConfigData(s).plans).toEqual({ '2026-12': { [second.id]: 500 } });
   });
 
+  it('keeps plans of every period the header may show', () => {
+    const s = make('household');
+    const id = s.categories[0].id;
+    const plans = { '2026-12': { [id]: 100 }, '2026': { [id]: 200 }, project: { [id]: 300 }, '2026-01-15..2026-03-20': { [id]: 400 } };
+    expect(fromConfigData({ ...toConfigData(s), plans }).plans).toEqual(plans);
+  });
+
   it('takes nothing on trust', () => {
     const s = fromConfigData({
       template: 'casino',

@@ -7,7 +7,6 @@ import {
   goals,
   liveCategories,
   liveParties,
-  planKey,
   planOf,
   type Account,
   type Category,
@@ -15,7 +14,7 @@ import {
   type Party,
   type Settings,
 } from './config';
-import { monthOf } from './period';
+import { monthOf, type ViewKind } from './period';
 import type { Tx } from './tx';
 
 /** The key of transactions with no category. */
@@ -101,13 +100,12 @@ export type PlanRow = {
  */
 export function planRows(settings: Settings, key: string, summary: PeriodSummary, kind: Kind): PlanRow[] {
   const totals = kind === 'income' ? summary.income_by : summary.expense_by;
-  const pkey = planKey(settings, key);
   const rows: PlanRow[] = [];
 
   for (const category of settings.categories) {
     if (category.kind !== kind) continue;
     const total = totals.get(category.id);
-    const plan = planOf(settings, pkey, category.id);
+    const plan = planOf(settings, key, category.id);
     if (category.archived && !total && plan === 0) continue;
     rows.push({ category, plan, actual: total?.amount ?? 0, count: total?.count ?? 0 });
   }
@@ -126,8 +124,7 @@ export function planRows(settings: Settings, key: string, summary: PeriodSummary
 
 /** The sum of the plans of `kind` for the period. */
 export function planTotal(settings: Settings, key: string, kind: Kind): number {
-  const pkey = planKey(settings, key);
-  return liveCategories(settings, kind).reduce((sum, c) => sum + planOf(settings, pkey, c.id), 0);
+  return liveCategories(settings, kind).reduce((sum, c) => sum + planOf(settings, key, c.id), 0);
 }
 
 type Buckets = PotokAggregate['buckets'];
@@ -188,15 +185,16 @@ export type PartyRow = { party: Party; expected: number; paid: number; owes: num
 
 /**
  * What each party is expected to pay in the period and what it paid: a
- * monthly amount once a month, twelve times a year; a yearly one in a year or
- * once a year of a project, and not in a single month.
+ * monthly amount once a month, once per month a year, a project or a range
+ * spans; a yearly one in a year or once a year of a project or a longer range,
+ * and not in a single month.
  */
-export function partyRows(settings: Settings, summary: PeriodSummary, months: number): PartyRow[] {
-  const kind = settings.period.kind;
+export function partyRows(settings: Settings, summary: PeriodSummary, months: number, kind: ViewKind): PartyRow[] {
+  const singleMonth = kind === 'month' || (kind === 'range' && months === 1);
   return liveParties(settings).map((party) => {
     let expected = 0;
-    if (party.every === 'month') expected = party.expected * (kind === 'month' ? 1 : months);
-    else if (kind !== 'month') expected = party.expected * Math.max(1, Math.ceil(months / 12));
+    if (party.every === 'month') expected = party.expected * (singleMonth ? 1 : months);
+    else if (!singleMonth) expected = party.expected * Math.max(1, Math.ceil(months / 12));
     const paid = summary.paid.get(party.id) ?? 0;
     return { party, expected, paid, owes: Math.max(0, expected - paid) };
   });

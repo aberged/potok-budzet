@@ -6,6 +6,7 @@ import type { PotokCollectionValue, PotokConfigReply, PotokData, PotokRole } fro
 import { emptySettings, liveParties, TX, type Settings, type TemplateId } from '../model/config';
 import type { BadRow, Mapping, StatementRow } from '../model/csv';
 import { today } from '../model/format';
+import type { ViewPeriod } from '../model/period';
 import type { TrendPoint } from '../model/summary';
 import type { Tx, TxKind } from '../model/tx';
 
@@ -91,7 +92,9 @@ export type State = {
   revision: number;
   roles: PotokRole[] | null;
   screen: Screen;
-  /** The period on screen: "2026-12", "2026" or "project". */
+  /** The period on screen: a month, a year, the project or a stretch of days the viewer picked. */
+  period: ViewPeriod;
+  /** The key of that period, which the plans are kept under: "2026-12", "2026", "project" or "first..last". */
   periodKey: string;
   txs: TxValue[];
   txLoading: boolean;
@@ -125,6 +128,7 @@ export const state: State = {
   revision: 0,
   roles: null,
   screen: { kind: 'overview' },
+  period: { kind: 'month', month: today().slice(0, 7) },
   periodKey: today().slice(0, 7),
   txs: [],
   txLoading: false,

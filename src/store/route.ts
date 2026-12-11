@@ -1,10 +1,12 @@
-// The screen the budget is on lives in the page's address (`?page=/plan`),
-// which Potok's page keeps and hands back: a copied link opens that screen, and
-// Back, Forward or the phone's back gesture bring the one before. A page older
-// than this build keeps no address, and the app goes on without one.
+// The screen the budget is on, and the period it shows, live in the page's
+// address (`?page=/plan/y/2026`), which Potok's page keeps and hands back: a
+// copied link opens that screen and period, and Back, Forward or the phone's
+// back gesture bring the one before. A page older than this build keeps no
+// address, and the app goes on without one.
 
-import { sameScreen, screenOf } from '../model/route';
-import { prepareScreen, writePage } from './actions';
+import { pageOf, sameScreen } from '../model/route';
+import { defaultPeriod } from '../model/period';
+import { preparePeriod, prepareScreen, writePage } from './actions';
 import { canWrite, isEditor, showsParties, state, type Screen } from './state';
 
 /** Whether this viewer may be on that screen: the bar and the tabs show only these. */
@@ -21,13 +23,15 @@ function allowed(screen: Screen): boolean {
   }
 }
 
-/** Shows the screen a page names, if this viewer may be there. */
+/** Shows the screen a page names, if this viewer may be there, on the period it names. */
 function show(page: string | null) {
-  const named = screenOf(page);
-  const screen = allowed(named) ? named : ({ kind: 'overview' } as const);
+  const named = pageOf(page);
+  const screen = allowed(named.screen) ? named.screen : ({ kind: 'overview' } as const);
   // The import is a screen of its own only while there is one: a page that names it without goes to the list.
   const next = screen.kind === 'import' && !state.importer ? ({ kind: 'list' } as const) : screen;
   if (!sameScreen(next, state.screen)) prepareScreen(next);
+  // A page that names no period shows the budget's own, which is where it opens.
+  preparePeriod(named.period ?? defaultPeriod(state.settings.period, state.today));
 }
 
 /**

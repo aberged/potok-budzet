@@ -3,7 +3,7 @@
 // items of a category show what is already known to come.
 
 import { html, nothing } from 'lit-html';
-import { liveCategories, planKey, planOf, type Kind } from '../model/config';
+import { liveCategories, planOf, type Kind } from '../model/config';
 import { parseAmount } from '../model/money';
 import { monthsOfPeriod } from '../model/period';
 import { recurringTotal } from '../model/recurring';
@@ -18,7 +18,7 @@ function planned(kind: Kind): number {
   const { settings, periodKey, planDraft } = state;
   return liveCategories(settings, kind).reduce((sum, c) => {
     const text = planDraft?.[c.id];
-    const amount = text !== undefined ? (text.trim() === '' ? 0 : (parseAmount(text) ?? 0)) : planOf(settings, planKey(settings, periodKey), c.id);
+    const amount = text !== undefined ? (text.trim() === '' ? 0 : (parseAmount(text) ?? 0)) : planOf(settings, periodKey, c.id);
     return sum + amount;
   }, 0);
 }
@@ -30,7 +30,7 @@ function section(kind: Kind, editing: boolean, errors: string[]) {
   if (categories.length === 0) return nothing;
   const summary = periodSummary();
   const totals = kind === 'income' ? summary.income_by : summary.expense_by;
-  const months = monthsOfPeriod(settings.period, periodKey, state.today);
+  const months = monthsOfPeriod(state.period, state.today);
 
   return card(
     html`${cardHead(kindLabel(kind), kind === 'income' ? 'income' : 'expense', html`<span class="pb-card-figure">${money(planned(kind))}</span>`)}
@@ -38,7 +38,7 @@ function section(kind: Kind, editing: boolean, errors: string[]) {
         ${categories.map((c) => {
           const actual = totals.get(c.id)?.amount ?? 0;
           const known = recurringTotal(settings, months, kind, c.id);
-          const amount = planOf(settings, planKey(settings, periodKey), c.id);
+          const amount = planOf(settings, periodKey, c.id);
           return html`<li class="pb-plan-row" id="plan-row-${c.id}">
             <span class="pb-plan-name">
               <span>${c.name || t('unnamed')}</span>
@@ -67,7 +67,7 @@ export function planView() {
   const t = ui.t;
   const editing = isEditor() && state.planDraft !== null;
   const errors = editing ? planErrors() : [];
-  const project = state.settings.period.kind === 'project';
+  const fixed = state.period.kind === 'project' || state.period.kind === 'range';
   const income = planned('income');
   const expense = planned('expense');
 
@@ -83,7 +83,7 @@ export function planView() {
     ${errors.length > 0 ? notice(t('planErrors'), 'warning', 'plan-errors') : nothing}
     ${editing
       ? html`<div class="pb-actions-bar" id="plan-actions">
-          ${project ? nothing : button(t('copyPreviousPlan'), copyPreviousPlan, { kind: 'text', icon: 'copy', id: 'plan-copy' })}
+          ${fixed ? nothing : button(t('copyPreviousPlan'), copyPreviousPlan, { kind: 'text', icon: 'copy', id: 'plan-copy' })}
           ${button(t('resetPlan'), () => startPlanDraft(), { kind: 'text', id: 'plan-reset' })}
           <span class="pb-grow"></span>
           ${button(t('savePlan'), () => void savePlan(), { kind: 'primary', id: 'plan-save', busy: state.busy.plan === true, disabled: errors.length > 0 })}

@@ -4,11 +4,24 @@
 // comes back goes into the state at once, and the same change arriving live
 // later changes nothing.
 
-import { fromConfigData, planKey, settingsProblems, toConfigData, TX, type Recurring, type Settings, type TemplateId } from '../model/config';
+import { fromConfigData, settingsProblems, toConfigData, TX, type Recurring, type Settings, type TemplateId } from '../model/config';
 import { csvAmount, separatorFor, toCsv } from '../model/csv';
-import { dayDate, money, monthName } from '../model/format';
+import { dayDate, isDay, money, monthName, shortDate, type Lang } from '../model/format';
 import { amountInput, parseAmount } from '../model/money';
-import { dayFor, keyOf, shiftKey } from '../model/period';
+import {
+  bounds,
+  dayFor,
+  defaultPeriod,
+  fitPeriod,
+  keyOfPeriod,
+  monthOf,
+  previousKey,
+  projectPeriod,
+  samePeriod,
+  stepPeriod,
+  yearOf,
+  type ViewPeriod,
+} from '../model/period';
 import { confirmedTimes, confirmTx, eventKey, nextTime, type Due } from '../model/recurring';
 import { pathOf } from '../model/route';
 import { templateFacts, templateSettings } from '../model/templates';
@@ -87,7 +100,8 @@ export function applyScreen(screen: Screen) {
  */
 export function writePage(screen: Screen, push = true) {
   if (typeof window.potok.linkPage !== 'function') return;
-  void window.potok.linkPage(pathOf(screen), { push }).catch(() => {});
+  const page = pathOf(screen, state.period, defaultPeriod(state.settings.period, state.today));
+  void window.potok.linkPage(page, { push }).catch(() => {});
 }
 
 /** Shows a screen and puts it in the page's address. */
@@ -122,17 +136,66 @@ export function backToOverview() {
   writePage({ kind: 'overview' }, false);
 }
 
-/** The period before or after; the list and the sums follow. */
-export function shiftPeriod(by: number) {
-  update((s) => (s.periodKey = shiftKey(s.settings.period.kind, s.periodKey, by)));
+// --- The period on screen ---
+
+/**
+ * Shows a period: the list, the sums and the plan's draft follow. The page's
+ * address is not touched, so what a page names can show it without writing back.
+ */
+export function preparePeriod(view: ViewPeriod) {
+  const period = fitPeriod(state.settings.period, view, state.today);
+  if (samePeriod(period, state.period)) return;
+  update((s) => {
+    s.period = period;
+    s.periodKey = keyOfPeriod(period);
+  });
+  if (state.screen.kind === 'plan') startPlanDraft();
   void loadPeriod();
   void loadTotals();
 }
 
+/** Shows a period and puts it in the page's address in place, so stepping adds no history. */
+function setPeriod(view: ViewPeriod) {
+  preparePeriod(view);
+  writePage(state.screen, false);
+}
+
+/** The header's three kinds: a month, a year, or the project's days turned into a range. */
+export function choosePeriodKind(kind: 'month' | 'year' | 'range') {
+  const { settings, today } = state;
+  if (kind === 'month') return setPeriod({ kind: 'month', month: monthOf(today) });
+  if (kind === 'year') return setPeriod({ kind: 'year', year: yearOf(today) });
+  if (settings.period.kind === 'project' && state.period.kind !== 'range') return setPeriod(projectPeriod(settings.period));
+
+  // A range begins as the stretch on screen, which the two days then narrow.
+  const { first, last } = bounds(state.period);
+  setPeriod({ kind: 'range', start: first ?? today, end: last ?? today });
+}
+
+/** The first or the last day of the range on screen; the other moves along when they cross. */
+export function setRangeDate(which: 'from' | 'to', day: string) {
+  if (!isDay(day)) return;
+  const period = state.period;
+  const span = bounds(period);
+  const open = period.kind === 'range' || period.kind === 'project';
+  let first = which === 'from' ? day : ((open ? period.start : span.first) ?? day);
+  let last = which === 'to' ? day : ((open ? period.end : span.last) ?? day);
+  if (first > last) {
+    if (which === 'from') last = first;
+    else first = last;
+  }
+  setPeriod({ kind: 'range', start: first, end: last });
+}
+
+/** The period before or after; the list and the sums follow. */
+export function shiftPeriod(by: number) {
+  setPeriod(stepPeriod(state.period, by));
+}
+
+/** Back to this month or this year; a project and a range stay as they are. */
 export function thisPeriod() {
-  update((s) => (s.periodKey = keyOf(s.settings.period.kind, s.today)));
-  void loadPeriod();
-  void loadTotals();
+  const { today } = state;
+  setPeriod(state.period.kind === 'year' ? { kind: 'year', year: yearOf(today) } : { kind: 'month', month: monthOf(today) });
 }
 
 /** Opens the list narrowed to what was tapped: a category, an account, a party. */
@@ -155,8 +218,8 @@ function newDraft(tx: Tx) {
 
 /** A new transaction, on today when the period on screen holds it. */
 export function newTx(kind: TxKind = 'expense', preset: Partial<Tx> = {}) {
-  const { settings, periodKey } = state;
-  const tx = { ...emptyTx(kind, dayFor(settings.period, periodKey, state.today)), ...preset };
+  const { settings } = state;
+  const tx = { ...emptyTx(kind, dayFor(state.period, state.today)), ...preset };
   if (!preset.account && settings.features.accounts) {
     tx.account = settings.accounts.find((a) => !a.archived && a.kind !== 'goal')?.id ?? null;
   }
@@ -446,13 +509,21 @@ export function saveSettings() {
     }
     const kindChanged = draft.period.kind !== state.settings.period.kind;
     if (!(await writeConfig(draft))) return;
+    let periodChanged = false;
     update((s) => {
       s.settingsDraft = null;
       s.settingsTried = false;
-      if (kindChanged) s.periodKey = keyOf(s.settings.period.kind, s.today);
+      // The settings' period is where the budget opens: a new kind starts there,
+      // and a project on screen takes the days just saved.
+      const next = kindChanged ? defaultPeriod(s.settings.period, s.today) : s.period.kind === 'project' ? projectPeriod(s.settings.period) : s.period;
+      if (!samePeriod(next, s.period)) {
+        s.period = next;
+        s.periodKey = keyOfPeriod(next);
+        periodChanged = true;
+      }
     });
     backToOverview();
-    if (kindChanged) void loadPeriod();
+    if (periodChanged) void loadPeriod();
     void loadTotals();
     toast(t('settingsSaved'));
   });
@@ -472,7 +543,7 @@ export function openPlan() {
 /** The plan's fields as text, for the period on screen. */
 export function startPlanDraft(from?: Record<string, number>) {
   const { settings, periodKey } = state;
-  const amounts = from ?? settings.plans[planKey(settings, periodKey)] ?? {};
+  const amounts = from ?? settings.plans[periodKey] ?? {};
   update((s) => {
     s.planDraft = Object.fromEntries(
       s.settings.categories.filter((c) => !c.archived).map((c) => [c.id, amounts[c.id] ? amountInput(amounts[c.id], t.lang) : '']),
@@ -484,15 +555,15 @@ export function setPlanText(id: string, text: string) {
   update((s) => s.planDraft && (s.planDraft[id] = text));
 }
 
-/** The plan of the period before, to start from. */
+/** The plan of the period before, to start from; a project and a range have none. */
 export function copyPreviousPlan() {
-  const { settings, periodKey } = state;
-  const previous = settings.plans[shiftKey(settings.period.kind, periodKey, -1)];
-  if (!previous) {
+  const previous = previousKey(state.period);
+  const plan = previous ? state.settings.plans[previous] : undefined;
+  if (!plan) {
     toast(t('planNoPrevious'));
     return;
   }
-  startPlanDraft(previous);
+  startPlanDraft(plan);
 }
 
 /** Fields that do not read as an amount; empty is no plan. */
@@ -506,7 +577,7 @@ export function savePlan() {
   return run('plan', async () => {
     const draftTexts = state.planDraft;
     if (!draftTexts || planErrors().length > 0) return;
-    const key = planKey(state.settings, state.periodKey);
+    const key = state.periodKey;
     const amounts: Record<string, number> = {};
     for (const [id, text] of Object.entries(draftTexts)) {
       const amount = text.trim() === '' ? null : parseAmount(text);
@@ -551,6 +622,15 @@ function download(name: string, text: string) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** The period on screen in words, for the name of a file. */
+function periodName(lang: Lang): string {
+  const period = state.period;
+  if (period.kind === 'month') return monthName(period.month, lang);
+  if (period.kind === 'year') return period.year;
+  if (period.kind === 'project') return '';
+  return `${shortDate(period.start, lang)} – ${shortDate(period.end, lang)}`;
 }
 
 async function everything(): Promise<TxValue[]> {
@@ -599,9 +679,8 @@ export function exportCsv(scope: 'period' | 'all') {
       ];
 
       const base = settings.name || state.groupName || t('appName');
-      const period =
-        scope === 'all' ? t('csvAll') : settings.period.kind === 'month' ? monthName(state.periodKey, lang) : state.periodKey === 'project' ? '' : state.periodKey;
-      download([base, period].filter(Boolean).join(' – '), toCsv(lines, separatorFor(lang)));
+      const scopeName = scope === 'all' ? t('csvAll') : periodName(lang);
+      download([base, scopeName].filter(Boolean).join(' – '), toCsv(lines, separatorFor(lang)));
     } catch {
       toast(t('errorOffline'));
     } finally {

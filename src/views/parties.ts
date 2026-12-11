@@ -13,7 +13,7 @@ import { periodSummary } from './overview';
 
 export function partiesView() {
   const t = ui.t;
-  const { settings, periodKey } = state;
+  const { settings } = state;
 
   if (liveParties(settings).length === 0) {
     return html`<div class="pb-column">
@@ -27,8 +27,8 @@ export function partiesView() {
     </div>`;
   }
 
-  const months = monthsOfPeriod(settings.period, periodKey, state.today).length;
-  const rows = partyRows(settings, periodSummary(), months).sort((a, b) => b.owes - a.owes || a.party.name.localeCompare(b.party.name, undefined, { numeric: true }));
+  const months = monthsOfPeriod(state.period, state.today).length;
+  const rows = partyRows(settings, periodSummary(), months, state.period.kind).sort((a, b) => b.owes - a.owes || a.party.name.localeCompare(b.party.name, undefined, { numeric: true }));
   const expected = rows.reduce((sum, r) => sum + r.expected, 0);
   const paid = rows.reduce((sum, r) => sum + r.paid, 0);
   const owing = rows.filter((r) => r.owes > 0);

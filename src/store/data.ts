@@ -5,11 +5,22 @@
 
 import { fromConfigData, goals, moneyAccounts, TX } from '../model/config';
 import { today } from '../model/format';
-import { inPeriod, keyOf, matchFor, monthsOfPeriod } from '../model/period';
+import {
+  defaultPeriod,
+  fitPeriod,
+  inPeriod,
+  keyOfPeriod,
+  matchFor,
+  monthsOfPeriod,
+  projectPeriod,
+  samePeriod,
+  type ViewPeriod,
+} from '../model/period';
+import { pageOf } from '../model/route';
 import { balances, bucketSums, trend } from '../model/summary';
 import { fromTxData } from '../model/tx';
 import type { Translate } from '../i18n';
-import type { PotokAggregate, PotokAggregateOptions, PotokConfigReply, PotokError, PotokValueChange } from '../potok';
+import type { PotokAggregate, PotokAggregateOptions, PotokConfigReply, PotokData, PotokError, PotokValueChange } from '../potok';
 import { readsAll, state, update, type TxValue, type Value } from './state';
 
 let t: Translate;
@@ -73,20 +84,34 @@ export async function boot(translate: Translate) {
     return;
   }
 
-  start(reply, groupName);
+  start(reply, groupName, await linkedPeriod());
 }
 
-/** The config is there: the budget opens on this period. */
-export function start(reply: PotokConfigReply, groupName = state.groupName) {
+/**
+ * The period a copied link opens on, read before the list and the sums: a page
+ * names it after the screen. A page older than this build names none, and the
+ * budget opens on the settings' own period.
+ */
+async function linkedPeriod(): Promise<ViewPeriod | null> {
+  if (typeof window.potok.getLinkedPage !== 'function') return null;
+  const reply = await window.potok.getLinkedPage().catch(() => null);
+  return reply?.ok ? pageOf(reply.page).period : null;
+}
+
+/** The config is there: the budget opens on the period a page names, or on its own. */
+export function start(reply: PotokConfigReply, groupName = state.groupName, view?: ViewPeriod | null) {
   const config = reply.config!;
   const settings = fromConfigData(config.data);
+  const day = today();
+  const period = view ? fitPeriod(settings.period, view, day) : defaultPeriod(settings.period, day);
   update((s) => {
     s.reply = reply;
     s.groupName = groupName;
     s.settings = settings;
     s.revision = config.revision;
-    s.today = today();
-    s.periodKey = keyOf(settings.period.kind, s.today);
+    s.today = day;
+    s.period = period;
+    s.periodKey = keyOfPeriod(period);
     s.phase = 'ready';
   });
 
@@ -111,6 +136,7 @@ export async function refreshConfig() {
   }
   const config = reply.config;
   const before = state.settings.period.kind;
+  let periodChanged = false;
 
   update((s) => {
     const untouched = s.settingsDraft && JSON.stringify(s.settingsDraft) === JSON.stringify(s.settings);
@@ -118,22 +144,43 @@ export async function refreshConfig() {
     s.settings = fromConfigData(config.data);
     s.revision = config.revision;
     if (untouched) s.settingsDraft = structuredClone(s.settings);
-    if (s.settings.period.kind !== before) s.periodKey = keyOf(s.settings.period.kind, s.today);
+    // The budget's own period changed: a viewer who has not picked another follows
+    // it; a project on screen takes its new days.
+    const next =
+      s.settings.period.kind !== before
+        ? defaultPeriod(s.settings.period, s.today)
+        : s.period.kind === 'project'
+          ? projectPeriod(s.settings.period)
+          : s.period;
+    if (!samePeriod(next, s.period)) {
+      s.period = next;
+      s.periodKey = keyOfPeriod(next);
+      periodChanged = true;
+    }
   });
-  if (state.settings.period.kind !== before) void loadPeriod();
+  if (periodChanged) void loadPeriod();
   scheduleTotals();
 }
 
 let periodLoad = 0;
+/** Months a range reads at most: two years of them, a call each. */
+const MAX_RANGE_MONTHS = 24;
+
+/** What Potok narrows the collection to: a month or a year, or each month of a range. */
+function matchesFor(period: ViewPeriod, months: string[]): PotokData[] {
+  if (period.kind !== 'range') return [matchFor(period)];
+  return months.slice(0, MAX_RANGE_MONTHS).map((month) => ({ month }));
+}
 
 /**
  * Every transaction of the period on screen. Readers of the whole collection
- * get them narrowed by Potok; the others get their own, narrowed here.
+ * get them narrowed by Potok, a range a month at a time as it has no ranges of
+ * dates; the others get their own, narrowed here.
  */
 export async function loadPeriod() {
+  if (state.phase !== 'ready') return;
   const load = ++periodLoad;
-  const { kind } = state.settings.period;
-  const key = state.periodKey;
+  const period = state.period;
   const all = readsAll();
   update((s) => {
     s.txLoading = true;
@@ -141,30 +188,37 @@ export async function loadPeriod() {
   });
 
   const found: TxValue[] = [];
-  let beforeId: number | undefined;
-  let capped = false;
+  const months = period.kind === 'range' ? monthsOfPeriod(period, state.today) : [];
+  let capped = all && months.length > MAX_RANGE_MONTHS;
+  const matches: (PotokData | undefined)[] = all ? matchesFor(period, months) : [undefined];
 
   try {
-    for (let page = 0; ; page++) {
-      if (page >= MAX_PAGES) {
-        capped = true;
-        break;
+    let pages = 0;
+    for (const match of matches) {
+      let beforeId: number | undefined;
+      for (;;) {
+        if (pages >= MAX_PAGES) {
+          capped = true;
+          break;
+        }
+        pages++;
+        const reply = await window.potok.listValues({
+          collection: TX,
+          match,
+          mine: all ? undefined : true,
+          orderDir: 'desc',
+          limit: PAGE,
+          beforeId,
+        });
+        if (!reply.ok) throw new Error(reply.error);
+        for (const value of reply.values) {
+          const parsed = asTx(value);
+          if (parsed && inPeriod(period, parsed.tx.date)) found.push(parsed);
+        }
+        if (!reply.has_more || reply.values.length === 0) break;
+        beforeId = reply.values[reply.values.length - 1].id;
       }
-      const reply = await window.potok.listValues({
-        collection: TX,
-        match: all ? matchFor(kind, key) : undefined,
-        mine: all ? undefined : true,
-        orderDir: 'desc',
-        limit: PAGE,
-        beforeId,
-      });
-      if (!reply.ok) throw new Error(reply.error);
-      for (const value of reply.values) {
-        const parsed = asTx(value);
-        if (parsed && inPeriod(kind, key, parsed.tx.date)) found.push(parsed);
-      }
-      if (!reply.has_more || reply.values.length === 0) break;
-      beforeId = reply.values[reply.values.length - 1].id;
+      if (pages >= MAX_PAGES) break;
     }
   } catch {
     if (load === periodLoad) {
@@ -191,12 +245,11 @@ async function sums(options: PotokAggregateOptions): Promise<PotokAggregate> {
   return reply;
 }
 
-/** The months the trend shows: the year of the period, or the project's months. */
+/** The months the trend shows: the year of the period, or the project's or the range's months. */
 export function trendMonths(): string[] {
-  const { period } = state.settings;
-  const key = state.periodKey;
-  if (period.kind === 'project') return monthsOfPeriod(period, key, state.today);
-  return monthsOfPeriod({ kind: 'year', start: null, end: null }, key.slice(0, 4), state.today);
+  const period = state.period;
+  if (period.kind === 'month') return monthsOfPeriod({ kind: 'year', year: period.month.slice(0, 4) }, state.today);
+  return monthsOfPeriod(period, state.today);
 }
 
 /**
@@ -216,20 +269,26 @@ export async function loadTotals() {
   const settings = state.settings;
   const accounts = [...moneyAccounts(settings), ...goals(settings)];
   const months = trendMonths();
-  const year = state.periodKey.slice(0, 4);
+  const years = [...new Set(months.map((month) => month.slice(0, 4)))];
+  // A project's months are its own, so its sums go over everything; the others by year.
+  const monthQueries =
+    state.period.kind === 'project'
+      ? [sums({ groupBy: 'month', fields: ['inc', 'exp'] })]
+      : years.map((year) => sums({ groupBy: 'month', fields: ['inc', 'exp'], match: { year } }));
 
   try {
-    const [flows, transfers, byMonth] = await Promise.all([
+    const [flows, transfers, ...byMonth] = await Promise.all([
       accounts.length > 0 ? sums({ groupBy: 'account', fields: ['flow'] }) : null,
       accounts.length > 0 ? sums({ groupBy: 'to', fields: ['tin'] }) : null,
-      sums({ groupBy: 'month', fields: ['inc', 'exp'], match: settings.period.kind === 'project' ? undefined : { year } }),
+      ...monthQueries,
     ]);
+    const buckets = byMonth.flatMap((reply) => reply.buckets ?? []);
 
     update((s) => {
       s.totals = {
         status: 'ready',
         balances: balances(accounts, bucketSums(flows?.buckets ?? null, 'flow'), bucketSums(transfers?.buckets ?? null, 'tin')),
-        trend: trend(months, byMonth.buckets),
+        trend: trend(months, buckets),
       };
     });
   } catch (error) {
@@ -251,7 +310,7 @@ export function putTx(value: Value) {
   const parsed = asTx(value);
   update((s) => {
     s.txs = s.txs.filter((v) => v.id !== value.id);
-    if (parsed && inPeriod(s.settings.period.kind, s.periodKey, parsed.tx.date)) s.txs = [...s.txs, parsed].sort(byDate);
+    if (parsed && inPeriod(s.period, parsed.tx.date)) s.txs = [...s.txs, parsed].sort(byDate);
     if (s.draft?.id === value.id && parsed && s.draft.readOnly) s.draft.tx = parsed.tx;
   });
   scheduleTotals();

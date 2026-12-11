@@ -5,8 +5,9 @@ Budžet grupe: Potok aplikacija za prihode i troškove po kategorijama, plan po 
 Aplikacija vodi:
 
 - **Pregled perioda:** prihodi, troškovi, bilans i uštedeno; plan naspram ostvarenog po kategoriji; stanje svakog računa i cilja; stubce prihoda i troškova po mesecima.
+- **Period u zaglavlju:** mesec, godina ili zadati period od–do; strelice pomeraju mesec ili godinu, a od–do biraš datumima. Period stoji i u adresi, pa ga link vraća.
 - **Unose:** trošak, prihod ili prenos sa računa na račun, sa kategorijom, računom, stranom, primaocem i napomenom, i filterima.
-- **Plan:** iznos po kategoriji za mesec, godinu ili ceo projekat, uz „Prepiši iz prethodnog perioda“.
+- **Plan:** iznos po kategoriji za period na ekranu (mesec, godinu, ceo projekat ili od–do), uz „Prepiši iz prethodnog perioda“ za mesec i godinu.
 - **Strane:** stanove, članove ili kupce, koliko svako treba da uplati i ko duguje.
 - **Ponavljanja:** kiriju, račune i platu. Svakog perioda čekaju potvrdu, a sledeći put može da stoji u [kalendaru grupe](#kalendar).
 - **CSV:** izvoz perioda ili svega, i uvoz izvoda iz banke.
@@ -42,12 +43,12 @@ Config i jedna kolekcija sa pravilima:
 
 | Gde | Šta | Pravilo |
 |---|---|---|
-| config | `template`, `name`, `currency`, `period: {kind: month/year/project, start, end}`, `features`, `labels` (svoje reči za prihode, troškove, strane i primaoca), `categories`, `plans: {ključ perioda: {kategorija: para}}`, `accounts` (i ciljevi, vrsta `goal`, sa `target` i `due`), `parties`, `recurring`, `roles: {write, read}` | menjaju samo urednici, sa `revision` |
+| config | `template`, `name`, `currency`, `period: {kind: month/year/project, start, end}` (period koji se otvara prvi), `features`, `labels` (svoje reči za prihode, troškove, strane i primaoca), `categories`, `plans: {ključ perioda: {kategorija: para}}` (ključ je `2026-12`, `2026`, `project` ili `2026-01-15..2026-03-20`), `accounts` (i ciljevi, vrsta `goal`, sa `target` i `due`), `parties`, `recurring`, `roles: {write, read}` | menjaju samo urednici, sa `revision` |
 | `tx` | `kind` (`expense`/`income`/`transfer`), `amount` u parama, `date`, `month`, `year`, `category`, `account`, `to`, `party`, `payee`, `note`, `rec` i `due` (koje ponavljanje i koji mesec potvrđuje), `ik` (ključ reda izvoda), `void` | pišu uloge iz „Ko upisuje“, čitaju one iz „Ko vidi sve“, autor menja svoj (`edit_own`) |
 
 Iznosi su celi brojevi u parama (centima), da se zbirovi nigde ne zaokružuju drugačije. Unos nosi i polja koja Potok sabira: `inc` i `exp` (iznos prihoda ili troška), `flow` (dejstvo na `account`: prihod +, trošak i prenos −) i `tin` (prenos na `to`). Poništen unos (`void`) ih nema, pa se ne računa nigde.
 
-- **Period.** Potok filtrira vrednosti po onome što drže, bez opsega datuma, pa svaki unos nosi `month` i `year`. Period se čita sa `match: {month}` ili `{year}`, a projekat ceo.
+- **Period.** Potok filtrira vrednosti po onome što drže, bez opsega datuma, pa svaki unos nosi `month` i `year`. Period se čita sa `match: {month}` ili `{year}`, a projekat ceo. Zadati period (od–do) se čita mesec po mesec, sa `match: {month}` za svaki mesec opsega (najviše 24), a dani se provere u aplikaciji.
 - **Zbirovi.** Zbirove perioda aplikacija računa iz učitanih unosa. Od Potoka (`aggregateValues`) traži samo ono što ide preko svih perioda: stanja računa (`flow` po `account`, `tin` po `to`, plus početno stanje) i mesece godine (`inc` i `exp` po `month`). Te zbirove Potok daje samo onima koji čitaju celu kolekciju; ostali vide napomenu da zbirovi važe za njihove unose.
 - **Cilj štednje** je račun vrste `goal`. Štednja je prenos na njega, a napredak je njegovo stanje. Aplikacija računa i koliko treba mesečno do roka, zaokruženo na cele jedinice.
 - **Strane.** Očekivani iznos je mesečni ili godišnji. Mesečni se u godini računa dvanaest puta, a godišnji se u mesecu ne traži.
@@ -56,7 +57,7 @@ Kada urednik prvi put otvori aplikaciju, bira šablon i čuva config (sa pravili
 
 ## Adresa ekrana
 
-Ekran na kom je korisnik stoji i u adresi grupe, kao `?page=`: `/list`, `/plan`, `/parties`, `/settings/<kartica>` (bez kartice je „Opšte“), `/import`, a pregled bez njega. Prelaz na tab pravi novi unos u istoriji, pa browser, Androidovo „back“ dugme i iOS-ov gest vraćaju na prethodni ekran; „nazad“ u zaglavlju menja ekran u mestu, da ne pravi novi unos. Kopiran link otvara isti ekran, a period i filteri liste se ne pišu u adresu.
+Ekran na kom je korisnik stoji i u adresi grupe, kao `?page=`: `/list`, `/plan`, `/parties`, `/settings/<kartica>` (bez kartice je „Opšte“), `/import`, a pregled bez njega. Posle ekrana stoji i period: `/list/m/2026-12`, `/plan/y/2026`, `/list/r/2026-01-15..2026-03-20`, `/parties/p`; dok je period onaj iz podešavanja, ne piše se. Prelaz na tab pravi novi unos u istoriji, pa browser, Androidovo „back“ dugme i iOS-ov gest vraćaju na prethodni ekran; „nazad“ u zaglavlju menja ekran u mestu, da ne pravi novi unos, a pomeranje perioda menja adresu u mestu. Kopiran link otvara isti ekran i period; filteri liste se ne pišu u adresu.
 
 Adresu vodi Potokova stranica (`linkPage`, `?page=`, isto kao kod sajta u okviru), jer aplikacija radi u peščaniku bez `allow-same-origin` i ne vidi adresu strane. Na stranici starijoj od ovog builda ekran ostaje samo u memoriji, a aplikacija radi kao i pre.
 

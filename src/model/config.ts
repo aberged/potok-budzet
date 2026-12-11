@@ -9,7 +9,7 @@ import type { PotokConfigData, PotokRoleKey, PotokRule } from '../potok';
 import { isDay, isMonth } from './format';
 import { isId } from './ids';
 import { MAX_AMOUNT } from './money';
-import { PERIOD_KINDS, PROJECT_KEY, validKey, type Period, type PeriodKind } from './period';
+import { PERIOD_KINDS, validPlanKey, type Period, type PeriodKind } from './period';
 
 /** The collection of transactions. */
 export const TX = 'tx';
@@ -209,12 +209,14 @@ function period(value: unknown): Period {
   return k === 'project' ? { kind: k, start: day(raw.start), end: day(raw.end) } : { kind: k, start: null, end: null };
 }
 
-function plans(value: unknown, kindOf: PeriodKind): Plans {
+function plans(value: unknown): Plans {
   const raw = obj(value);
   const kept: Plans = {};
-  // The newest periods stay when there are too many.
+  // Plans of every period the header may show, months, years, projects and
+  // ranges alike, so switching the period never loses one. The newest stay
+  // when there are too many.
   const keys = Object.keys(raw)
-    .filter((key) => validKey(kindOf, key))
+    .filter((key) => validPlanKey(key))
     .sort()
     .slice(-MAX_PLAN_PERIODS);
   for (const key of keys) {
@@ -264,7 +266,7 @@ export function fromConfigData(data: unknown): Settings {
       payee: text(labels.payee, 40),
     },
     categories: list(raw.categories, category, MAX_CATEGORIES),
-    plans: plans(raw.plans, p.kind),
+    plans: plans(raw.plans),
     accounts: list(raw.accounts, account, MAX_ACCOUNTS),
     parties: list(raw.parties, party, MAX_PARTIES),
     recurring: list(raw.recurring, recurring, MAX_RECURRING),
@@ -364,6 +366,3 @@ export const liveRecurring = (settings: Settings) =>
 export function planOf(settings: Settings, key: string, id: string): number {
   return settings.plans[key]?.[id] ?? 0;
 }
-
-/** The period key plans are kept under when the period is a project. */
-export const planKey = (settings: Settings, key: string) => (settings.period.kind === 'project' ? PROJECT_KEY : key);

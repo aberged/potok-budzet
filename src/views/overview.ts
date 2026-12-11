@@ -50,10 +50,10 @@ function tiles(summary: PeriodSummary) {
 
 function dueCard() {
   const t = ui.t;
-  const { settings, periodKey } = state;
+  const { settings, period } = state;
   if (!settings.features.recurring) return nothing;
-  const months = monthsOfPeriod(settings.period, periodKey, state.today);
-  const due = dueItems(settings, months, confirmedTimes(state.txs.map((v) => v.tx)), state.today, settings.period.kind === 'month');
+  const months = monthsOfPeriod(period, state.today);
+  const due = dueItems(settings, months, confirmedTimes(state.txs.map((v) => v.tx)), state.today, period.kind === 'month');
   if (due.length === 0) return nothing;
   const writer = canWrite();
 
@@ -212,7 +212,13 @@ function trendCard() {
     return card(html`${cardHead(t('trendTitle'), 'chart')}<div class="pb-skeleton-chart" aria-hidden="true"></div>`, { id: 'trend-card' });
   }
   if (totals.trend.every((p) => p.income === 0 && p.expense === 0)) return nothing;
-  const title = state.settings.period.kind === 'project' ? t('trendProject') : t('trendYear', { year: state.periodKey.slice(0, 4) });
+  const { period } = state;
+  const title =
+    period.kind === 'project'
+      ? t('trendProject')
+      : period.kind === 'range'
+        ? t('trendRange')
+        : t('trendYear', { year: period.kind === 'month' ? period.month.slice(0, 4) : period.year });
   return card(html`${cardHead(title, 'chart')} ${trendChart(totals.trend, 'trend')}`, { id: 'trend-card' });
 }
 
