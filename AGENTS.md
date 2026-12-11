@@ -42,6 +42,7 @@ Pravila šablona važe i ovde (vidi `../potok-vite/AGENTS.md`): bez top-level `a
 - Komentari u kodu na engleskom, tekst u UI-ju na srpskom, sa „ti“.
 - Pozivi koji vraćaju `ok` mogu da ne uspeju: proveri `if (!reply.ok)` pre korišćenja odgovora.
 - Svaki ključni element ima `id`, da ga nađu testovi i slike pomoći u potok-ide-u.
+- Commit poruka se završava poslednjim pasusom: bez `Co-Authored-By:` traila.
 
 ## Provera
 
